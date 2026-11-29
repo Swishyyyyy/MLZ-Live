@@ -298,6 +298,7 @@
       <a href="#/events" data-nav="events">Events</a>
       <a href="#/series" data-nav="series">Series</a>
       <a href="#/leagues" data-nav="leagues">Leagues</a>
+      <a href="#/riders" data-nav="riders">Riders</a>
     </nav>
   </div>
   <div id="crumb"></div>
@@ -332,6 +333,8 @@ function route() {
   if (parts[0] === "leagues") return { page: "leagues" };
   if (parts[0] === "s" && parts[1]) return { page: "seriesOne", name: parts[1] };
   if (parts[0] === "series") return { page: "series" };
+  if (parts[0] === "riders") return { page: "riders" };
+  if (parts[0] === "r" && parts[1]) return { page: "rider", name: parts[1] };
   return { page: "home" };
 }
 function slugToTab(slug) {
@@ -415,7 +418,7 @@ function render() {
   const r = route();
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on",
     a.dataset.nav === r.page || (a.dataset.nav === "events" && r.page === "event") || (a.dataset.nav === "leagues" && r.page === "league")
-    || (a.dataset.nav === "series" && r.page === "seriesOne")));
+    || (a.dataset.nav === "series" && r.page === "seriesOne") || (a.dataset.nav === "riders" && r.page === "rider")));
   const detail = r.page === "event" || r.page === "league";
   $("meet").style.display = $("spot").style.display = document.querySelector(".tabs").style.display = detail ? "" : "none";
   $("crumb").innerHTML = "";
@@ -427,6 +430,8 @@ function render() {
     if (r.page === "leagues") renderLeagueList();
     if (r.page === "series") renderSeriesList();
     if (r.page === "seriesOne") renderSeries(r.name);
+    if (r.page === "riders") renderRiders();
+    if (r.page === "rider") renderRider(r.name);
     return;
   }
   tab = r.tab;
@@ -511,12 +516,52 @@ function renderHome() {
   $("view").innerHTML = html;
 }
 
+// ---- riders: #/riders (everyone) and #/r/<name> (one rider's profile)
+const riderLink = n => "#/r/" + encodeURIComponent(n);
+const secs = ms => ms > 0 ? (ms / 1000).toFixed(2) + "s" : "–";
+const msOr = ms => ms >= 0 ? ms + " ms" : "–";
+
+function renderRiders() {
+  const riders = (data.riders || []).slice();
+  if (!riders.length) {
+    $("view").innerHTML = `<div class="section-title">Riders</div><div class="card empty">No rider stats yet. They build up from heats and the start trainer (<b>/trainer</b>).</div>`;
+    return;
+  }
+  riders.sort((a, b) => b.places[0] - a.places[0] || b.heats - a.heats);
+  const rows = riders.map(r => `<tr onclick="location.hash='${riderLink(r.name)}'" style="cursor:pointer">
+      <td><a href="${riderLink(r.name)}">${esc(r.name)}</a></td><td>${r.heats}</td><td>${r.places[0]}</td>
+      <td>${r.places[0] + r.places[1] + r.places[2]}</td><td>${msOr(r.avgReaction)}</td><td>${r.topSpeed.toFixed(1)}</td>
+      <td>${r.heats ? (r.lags / r.heats).toFixed(1) : "–"}</td></tr>`).join("");
+  $("view").innerHTML = `<div class="section-title">Riders</div><div class="card">${tagbar("All riders", riders.length)}
+    <div class="xscroll"><table class="ltable"><tr><th>Rider</th><th>Heats</th><th>Wins</th><th>Top 3</th><th>Avg start</th><th>Top b/s</th><th>Lags / heat</th></tr>${rows}</table></div></div>`;
+}
+
+function renderRider(name) {
+  const r = (data.riders || []).find(x => x.name === name);
+  if (!r) { notFound("rider", name); return; }
+  $("crumb").innerHTML = `<a href="#/riders">Riders</a> › ${esc(r.name)}`;
+  const tile = (label, value) => `<div class="card" style="padding:12px 14px"><div style="font-size:12px;color:var(--dim);text-transform:uppercase">${label}</div><div style="font:900 italic 26px var(--head)">${value}</div></div>`;
+  const winPct = r.heats ? Math.round(100 * r.places[0] / r.heats) + "%" : "–";
+  const tiles = [
+    tile("Heats", r.heats), tile("Wins", `${r.places[0]} <small style="font-size:14px">${winPct}</small>`),
+    tile("Places 1-2-3-4", r.places.join("-")), tile("Excluded", r.excluded),
+    tile("Avg start", msOr(r.avgReaction)), tile("Best start", msOr(r.bestReaction)),
+    tile("Trainer avg", msOr(r.trainerAvg)), tile("Trainer best", msOr(r.trainerBest)),
+    tile("Top speed", r.topSpeed.toFixed(1) + " b/s"), tile("Boat lags", `${r.lags} <small style="font-size:14px">${r.lagBlocks} bl</small>`),
+    tile("Tape touches", r.tapeTouches), tile("Trainer starts", r.trainerStarts)].join("");
+  const tracks = r.tracks.slice().sort((a, b) => b.heats - a.heats).map(t =>
+    `<tr><td>${esc(t.track)}</td><td>${t.heats}</td><td>${secs(t.bestRace)}</td><td>${secs(t.bestLap)}</td></tr>`).join("");
+  $("view").innerHTML = `<div class="hero"><h1>${esc(r.name)}</h1><p>Last seen ${new Date(r.lastSeen).toLocaleDateString()}</p></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px">${tiles}</div>
+    ${tracks ? `<div class="card">${tagbar("Best on each track")}<div class="xscroll"><table class="ltable"><tr><th>Track</th><th>Heats</th><th>Best race</th><th>Best lap</th></tr>${tracks}</table></div></div>` : ""}`;
+}
+
 // Stats from the last heats: start reaction, laps, top speed, boat lags, tape touches.
 function heatStatsCard(h) {
   const s = ms => ms >= 0 ? (ms / 1000).toFixed(2) + "s" : "–";
   const when = new Date(h.endedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const rows = h.riders.slice().sort((a, b) => (a.place || 9) - (b.place || 9)).map(r => `<tr>
-      <td>${r.place || esc(r.code)}</td><td>${esc(r.name)}${r.tape ? ` <span class="status live" title="Moved before the gate went up">Tape</span>` : ""}</td>
+      <td>${r.place || esc(r.code)}</td><td><a href="${riderLink(r.name)}">${esc(r.name)}</a>${r.tape ? ` <span class="status live" title="Moved before the gate went up">Tape</span>` : ""}</td>
       <td>${s(r.time)}</td><td>${s(r.best)}</td><td>${r.topSpeed.toFixed(1)}</td>
       <td>${r.reaction >= 0 ? r.reaction + " ms" : "–"}</td><td>${r.lags}${r.lags ? ` <span class="right" style="opacity:.6">(${r.lagBlocks} bl)</span>` : ""}</td></tr>`).join("");
   return `<div class="card">${tagbar(esc(h.track) + (h.event ? " · " + esc(h.event) : ""), when)}
