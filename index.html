@@ -506,7 +506,21 @@ function renderHome() {
   if (upcoming.length) html += `<div class="section-title">Coming up <a href="#/events">All events</a></div><div class="tiles">${upcoming.map(eventCard).join("")}</div>`;
   if (finished.length) html += `<div class="section-title">Recent results <a href="#/events">All events</a></div><div class="tiles">${finished.slice(-6).reverse().map(eventCard).join("")}</div>`;
   if (!comps.length) html += `<div class="section-title">Events</div><div class="card empty">No events yet. In game: <b>/event create &lt;name&gt; individual</b></div>`;
+  const stats = data.heatStats || [];
+  if (stats.length) html += `<div class="section-title">Heat stats</div>${stats.slice(0, 3).map(heatStatsCard).join("")}`;
   $("view").innerHTML = html;
+}
+
+// Stats from the last heats: start reaction, laps, top speed, boat lags, tape touches.
+function heatStatsCard(h) {
+  const s = ms => ms >= 0 ? (ms / 1000).toFixed(2) + "s" : "–";
+  const when = new Date(h.endedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const rows = h.riders.slice().sort((a, b) => (a.place || 9) - (b.place || 9)).map(r => `<tr>
+      <td>${r.place || esc(r.code)}</td><td>${esc(r.name)}${r.tape ? ` <span class="status live" title="Moved before the gate went up">Tape</span>` : ""}</td>
+      <td>${s(r.time)}</td><td>${s(r.best)}</td><td>${r.topSpeed.toFixed(1)}</td>
+      <td>${r.reaction >= 0 ? r.reaction + " ms" : "–"}</td><td>${r.lags}${r.lags ? ` <span class="right" style="opacity:.6">(${r.lagBlocks} bl)</span>` : ""}</td></tr>`).join("");
+  return `<div class="card">${tagbar(esc(h.track) + (h.event ? " · " + esc(h.event) : ""), when)}
+    <div class="xscroll"><table class="ltable"><tr><th></th><th>Rider</th><th>Time</th><th>Best lap</th><th>Top b/s</th><th>Start</th><th>Boat lags</th></tr>${rows}</table></div></div>`;
 }
 
 function renderEventList() {
